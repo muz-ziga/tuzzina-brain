@@ -527,6 +527,11 @@ class OpenAIAnalysisModel(AnalysisModel):
             return self._validate(raw, known, truncated, contract_id)
 
         opp = _select()
+        # Facts must be copied from research, never re-authored here.
+        source_facts = {str(f.statement).strip() for f in findings}
+        for _fact in opp.facts:
+            if str(_fact).strip() not in source_facts:
+                raise AnalysisError("ungrounded-fact:" + str(_fact)[:60])
         # Deterministic class gate (same opt-in block as above): the
         # model's class must be one of the required classes. One
         # corrective retry, then a clean ineligible stop.

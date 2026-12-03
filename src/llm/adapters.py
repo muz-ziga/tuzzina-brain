@@ -367,6 +367,31 @@ def _join_versioned(base: str, suffix: str) -> str:
     return base + suffix
 
 
+_REASONING_THINK = re.compile(r"<think[^>]*>.*?</think\s*>", re.S | re.I)
+_REASONING_OPEN = re.compile(r"<think[^>]*>", re.I)
+_REASONING_FOOTER = re.compile(r"(?im)^\s*final answer\s*[.:-]?\s*$")
+
+
+def strip_reasoning(text):
+    """Remove reasoning traces an upstream gateway inlined in content.
+
+    Some free model routers put their chain-of-thought in the normal
+    chat ``content`` field, either inside <think> tags or as prose that
+    ends with a "Final answer." line. None of that may reach a post.
+    Returns "" when nothing usable remains after the cleanup.
+    """
+    if not isinstance(text, str):
+        return ""
+    out = _REASONING_THINK.sub("", text)
+    m = _REASONING_OPEN.search(out)
+    if m:
+        out = out[m.end():]
+    marks = list(_REASONING_FOOTER.finditer(out))
+    if marks:
+        out = out[marks[-1].end():]
+    return out.strip()
+
+
 class OpenAIAdapter:
     """OpenAI chat completions. Endpoint + Bearer auth + messages[]
     body + choices[0].message.content extraction."""
@@ -415,6 +440,9 @@ class OpenAIAdapter:
         except Exception:
             raise LLMError("malformed-response")
         if not isinstance(text, str) or not text.strip():
+            raise LLMError("empty-content")
+        text = strip_reasoning(text)
+        if not text.strip():
             raise LLMError("empty-content")
         return text
 

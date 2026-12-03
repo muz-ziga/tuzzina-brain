@@ -122,6 +122,13 @@ def validate_intent(intent, publish_at: str):
     if not isinstance(intent.content, str) or \
             not intent.content.strip():
         return "content is required"
+    if len(intent.content) > 2000:
+        return "content is too long (max 2000 chars)"
+    low = intent.content[:400].lower()
+    if "<think" in low or "final answer" in low or "let me analyze" in low:
+        return "content contains reasoning trace"
+    if "---COMPANION---" in intent.content:
+        return "content contains companion marker"
     if intent.mode not in MODES:
         return "mode must be one of: %s" % ("/".join(MODES),)
     if intent.post_kind not in POST_KINDS:

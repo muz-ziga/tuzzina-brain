@@ -182,6 +182,58 @@ class MockResearchModel(ResearchModel):
             meta={"inputs": len(items), "truncated": False})
 
 
+_SAFE_CONTEXT = {
+    "الألبوم", "ألبوم", "المقاطع", "مقاطع", "أغاني", "الفنان", "فنان",
+    "يحتوي", "يضم", "صدر", "صدور", "عام", "سنة", "هو", "هي", "من", "في",
+    "على", "الى", "إلى", "مع", "هذا", "هذه", "الذي", "التي", "و", "أو",
+    "كان", "اسم", "يسمى", "لديه", "لها", "له", "بير", "بواسطة", "تاريخ", "إصدار", "المرتبط", "مرتبط",
+}
+_MONTHS = {
+    "يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "مايو": 5, "يونيو": 6,
+    "يوليو": 7, "أغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "نوفمبر": 11,
+    "ديسمبر": 12,
+}
+
+
+def _grounded_statement(statement, source_text: str) -> bool:
+    """True when every content word of a fact exists in the source.
+
+    Glue words and date words derived from an ISO date in the source
+    are allowed; any other word is a new claim and fails closed.
+    """
+    src = str(source_text or "").lower()
+    for token in str(statement or "").replace("،", " ").replace(",", " ").split():
+        t = token.strip('.:;!؟()[]{}"\'')
+        if len(t) < 3 or t.isdigit():
+            continue
+        if t in src or t in _SAFE_CONTEXT:
+            continue
+        month = _MONTHS.get(t)
+        if month and ("-%02d-" % month) in src:
+            continue
+        return False
+    return True
+
+
+def verify_fact_grounding(adapter, items: list, findings: list) -> None:
+    """Reject facts whose content words are absent from the raw items.
+
+    The research Skill says a fact must come from the input; the old
+    structural validator only checked enums and id membership, so a
+    model could label an invented entity type as a fact and it passed.
+    """
+    facts = [f for f in findings if getattr(f, "kind", "") == FACT]
+    if not facts:
+        return
+    from llm.adapters import LLMError
+    src = "\n".join(
+        _bound_text(getattr(it, "text", ""))[0] for it in items[:MAX_ITEMS])
+    for f in facts:
+        if not _grounded_statement(f.statement, src):
+            raise LLMError("invalid-output:ungrounded-fact:" +
+                           str(f.statement)[:60])
+
+
 class OpenAIResearchModel(ResearchModel):
     """Research role (separate prompt/contract from text generation).
     Transport runs through an injected llm adapter (default:
@@ -352,6 +404,7 @@ class OpenAIResearchModel(ResearchModel):
         if not isinstance(summary, str):
             raise ResearchError("invalid-output")
         earliest, latest = _date_range(items)
+        verify_fact_grounding(self._adapter, items, findings)
         return ResearchResult(
             summary=summary.strip()[:1000], findings=findings,
             topics=[t[:60] for t in topics[:10]],
