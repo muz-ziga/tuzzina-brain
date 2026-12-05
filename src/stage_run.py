@@ -497,7 +497,7 @@ def run_analysis_stage(ctx: dict) -> dict:
     # Legacy outcome map (V2 flow lookup): the verdict IS the
     # outcome. No thresholds or branches here — the flow map
     # decides what an ineligible verdict means downstream.
-    return {"opportunity": _to_jsonable(opportunity),
+    return {"usage": dict(LAST_USAGE), "opportunity": _to_jsonable(opportunity),
             "claimed": list(claimed),
             "skills_used": [_trace_skill("analysis", cfg)],
             "outcome": ("eligible" if opportunity.eligible
@@ -704,7 +704,8 @@ def run_text_stage(ctx: dict) -> dict:
     intent = ""
     if opportunity is not None:
         intent = str(getattr(opportunity, "media_intent", "") or "")
-    return {"text": text, "claimed": list(claimed),
+    return {"text": text, "usage": dict(LAST_USAGE),
+            "claimed": list(claimed),
             "skills_used": [_trace_skill("text", cfg)],
             "outcome": ("drafted_image" if intent == "image"
                         else "drafted")}
@@ -1675,6 +1676,7 @@ def _research_agent_payload(ctx, out, roles, skills, store,
             "skills_used": skills, "queued": False,
             "outcome": loop.get("outcome"),
             "agent_usage": loop.get("usage") or {},
+            "usage": dict(LAST_USAGE),
             "agent_trace": _agent_trace(loop)}
 
 

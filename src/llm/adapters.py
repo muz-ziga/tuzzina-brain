@@ -392,6 +392,9 @@ def strip_reasoning(text):
     return out.strip()
 
 
+LAST_USAGE: dict = {}
+
+
 class OpenAIAdapter:
     """OpenAI chat completions. Endpoint + Bearer auth + messages[]
     body + choices[0].message.content extraction."""
@@ -435,6 +438,15 @@ class OpenAIAdapter:
               "messages": [{"role": "system", "content": system},
                            {"role": "user", "content": user}]},
             timeout)
+        usage = data.get("usage") if isinstance(data, dict) else None
+        if isinstance(usage, dict):
+            self.last_usage = {
+                "model": self.model,
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+                "total_tokens": usage.get("total_tokens"),
+            }
+            LAST_USAGE.update(self.last_usage)
         try:
             text = data["choices"][0]["message"]["content"]
         except Exception:
