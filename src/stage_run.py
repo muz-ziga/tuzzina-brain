@@ -38,6 +38,7 @@ import os
 import sys
 import uuid
 from dataclasses import replace
+from llm.adapters import LAST_USAGE
 
 STAGE_ORDER = ("research", "analysis", "text", "prompt", "execute")
 
