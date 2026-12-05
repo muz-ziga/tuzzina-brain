@@ -124,7 +124,7 @@ class OpenAITextGenerator(TextGenerator):
         from llm.adapters import complete_with_retry
         return complete_with_retry(
             self._adapter, sys, f"Title: {title}\nSummary: {summary}",
-            temperature=0.7, max_tokens=800, timeout=150,
+            temperature=0.7, max_tokens=2000, timeout=150,
             task="text").strip()
 
 
@@ -800,7 +800,7 @@ class OpenAIImagePromptGenerator:
                 # Room for the full concept JSON: a truncated answer is
                 # unparseable, not a grounding failure, and the concept
                 # is longer than a single sentence.
-                temperature=0.3, max_tokens=400, timeout=150,
+                temperature=0.3, max_tokens=800, timeout=150,
                 validate=lambda r: parse(r), task="visual_concept",
                 max_attempts=2)
 
@@ -826,7 +826,7 @@ class OpenAIImagePromptGenerator:
             raw = complete_with_retry(
                 self._adapter, corrected,
                 "Post to illustrate:\n" + (payload or "(none provided)"),
-                temperature=0.3, max_tokens=400, timeout=150,
+                temperature=0.3, max_tokens=800, timeout=150,
                 validate=lambda r: parse(r), task="visual_concept",
                 max_attempts=1)
         return parse(raw)
@@ -943,7 +943,7 @@ class OpenAIImagePromptGenerator:
         def _write(system_text):
             raw = complete_with_retry(
                 self._adapter, system_text, f"Topic: {topic}",
-                temperature=0.3, max_tokens=400, timeout=150,
+                temperature=0.3, max_tokens=800, timeout=150,
                 task="image_prompt").strip()
             return self._strip_icon_scaffolding(raw)
 
