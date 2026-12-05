@@ -451,6 +451,7 @@ class OpenAIAnalysisModel(AnalysisModel):
         # Same split as research: structure always, semantic
         # floors only under "legacy-v1" (frozen, recorded).
         contract_id = skill_doc.get("contract_id", "legacy-v1")
+        grounding = skill_doc.get("grounding") or ""
         recent = policy.get("recent_topics") \
             if isinstance(policy, dict) else None
         spent = _history_pairs(recent)
@@ -527,11 +528,15 @@ class OpenAIAnalysisModel(AnalysisModel):
             return self._validate(raw, known, truncated, contract_id)
 
         opp = _select()
-        # Facts must be copied from research, never re-authored here.
-        source_facts = {str(f.statement).strip() for f in findings}
-        for _fact in opp.facts:
-            if str(_fact).strip() not in source_facts:
-                raise AnalysisError("ungrounded-fact:" + str(_fact)[:60])
+        # Only a skill that declares semantic grounding requires its
+        # facts to be copied from research; campaigns with their own
+        # evidence policy (product truth / empty research) stay free.
+        if grounding == "semantic":
+            source_facts = {str(f.statement).strip() for f in findings}
+            for _fact in opp.facts:
+                if str(_fact).strip() not in source_facts:
+                    raise AnalysisError(
+                        "ungrounded-fact:" + str(_fact)[:60])
         # Deterministic class gate (same opt-in block as above): the
         # model's class must be one of the required classes. One
         # corrective retry, then a clean ineligible stop.

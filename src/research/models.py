@@ -326,6 +326,7 @@ class OpenAIResearchModel(ResearchModel):
         # ("legacy-v1" when absent: frozen current behavior,
         # recorded in evidence). Structural shape always applies.
         contract_id = skill_doc.get("contract_id", "legacy-v1")
+        grounding = skill_doc.get("grounding") or ""
         body_text = "\n\n---\n\n".join(blocks)
 
         def _check(raw: str) -> None:
@@ -368,7 +369,8 @@ class OpenAIResearchModel(ResearchModel):
 
     def _validate(self, raw: str, items: list,
                   truncated: bool,
-                  contract_id: str = "legacy-v1") -> ResearchResult:
+                  contract_id: str = "legacy-v1",
+                  grounding: str = "") -> ResearchResult:
         # The chat API wraps our JSON in an envelope; unwrap exactly
         # one level, then validate strictly. Anything else is
         # invalid output (never coerced, never trusted).
@@ -437,7 +439,8 @@ class OpenAIResearchModel(ResearchModel):
         if not isinstance(summary, str):
             raise ResearchError("invalid-output")
         earliest, latest = _date_range(items)
-        verify_fact_grounding(self._adapter, items, findings)
+        if grounding == "semantic":
+            verify_fact_grounding(self._adapter, items, findings)
         return ResearchResult(
             summary=summary.strip()[:1000], findings=findings,
             topics=[t[:60] for t in topics[:10]],

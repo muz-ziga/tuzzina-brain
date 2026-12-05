@@ -150,12 +150,16 @@ def _load_document(skill_type: str, name=None) -> dict:
         raise SkillError(f"invalid-skill:{skill_type}:config")
     contract, contract_id = _load_contract(config, skill_type)
     repetition = _load_repetition(config, skill_type)
+    grounding = config.get("grounding")
+    if grounding is not None and grounding not in ("semantic",):
+        raise SkillError(f"invalid-grounding:{skill_type}")
     return {"id": doc["id"].strip(), "name": doc["name"].strip(),
             "type": skill_type, "version": doc["version"],
             "enabled": enabled,
             "instructions": doc["instructions"].strip(),
             "config": dict(config), "contract": contract,
-            "contract_id": contract_id, "repetition": repetition}
+            "contract_id": contract_id, "repetition": repetition,
+            "grounding": grounding}
 
 
 def _load_contract(config: dict, skill_type: str) -> tuple:
