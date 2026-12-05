@@ -221,22 +221,50 @@ def _grounded_statement(statement, source_text: str) -> bool:
 
 
 def verify_fact_grounding(adapter, items: list, findings: list) -> None:
-    """Reject facts whose content words are absent from the raw items.
+    """Ask a strict verifier whether each FACT is entailed by the source.
 
-    The research Skill says a fact must come from the input; the old
-    structural validator only checked enums and id membership, so a
-    model could label an invented entity type as a fact and it passed.
+    A word-level allowlist cannot distinguish a neutral Arabic synonym
+    from an invented entity type, so it rejected valid research and
+    burned paid retries. The verifier sees ONLY the raw source text and
+    the claim: any new entity, entity type, gender, number, date or
+    detail makes the claim unsupported and the stage fails closed.
     """
     facts = [f for f in findings if getattr(f, "kind", "") == FACT]
     if not facts:
         return
-    from llm.adapters import LLMError
-    src = "\n".join(
-        _bound_text(getattr(it, "text", ""))[0] for it in items[:MAX_ITEMS])
-    for f in facts:
-        if not _grounded_statement(f.statement, src):
-            raise LLMError("invalid-output:ungrounded-fact:" +
-                           str(f.statement)[:60])
+    from llm.adapters import LLMError, unwrap_model_json
+    blocks = []
+    for it in items[:MAX_ITEMS]:
+        text, _ = _bound_text(getattr(it, "text", ""))
+        blocks.append("ID: " + _trace_id(it) + "\nTEXT: " + text)
+    claims = "\n".join(
+        str(i) + ". " + str(f.statement) for i, f in enumerate(facts))
+    system = (
+        "You are a strict fact checker. SOURCE ITEMS are the only "
+        "evidence. For each CLAIM, decide if it is fully supported. "
+        "A claim is supported ONLY if every entity, entity type, "
+        "gender, number, date, and detail in it appears explicitly in "
+        "the source. A faithful paraphrase of the same fact IS "
+        "supported. Any added or renamed detail is NOT. "
+        "Reply JSON ONLY, exactly: {\"supported\":[true,false,...]} "
+        "with one boolean per claim in the same order. No other keys, "
+        "no prose."
+    )
+    try:
+        raw = adapter.complete(
+            system,
+            "SOURCE ITEMS:\n" + "\n---\n".join(blocks) +
+            "\n\nCLAIMS:\n" + claims,
+            temperature=0, max_tokens=200, timeout=90)
+        data = json.loads(unwrap_model_json(raw))
+    except Exception:
+        raise LLMError("invalid-output")
+    supported = data.get("supported") if isinstance(data, dict) else None
+    if not isinstance(supported, list) or len(supported) != len(facts):
+        raise LLMError("invalid-output")
+    for ok, f in zip(supported, facts):
+        if ok is not True:
+            raise LLMError("ungrounded-fact:" + str(f.statement)[:80])
 
 
 class OpenAIResearchModel(ResearchModel):
